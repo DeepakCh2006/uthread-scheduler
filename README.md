@@ -13,6 +13,48 @@ A preemptive, priority-based user-space threading library (`uthread`) written in
   * Monotonic **Sleep Queue** (`uthread_sleep_ms`).
 * **Zero-Allocation Queue Operations:** Intrusive linked lists inside `uthread_tcb_t` avoid `malloc()` during context switches and lock/unlock paths.
 
+## Architecture
+
+### Scheduler & Synchronization Overview
+```mermaid
+flowchart TB
+    subgraph API["Public Threading & Sync API (include/uthread.h)"]
+        direction LR
+        A1["Thread Lifecycle<br/>create / yield / join / exit"]
+        A2["Synchronization<br/>Mutex (PI) / Sem / CondVar"]
+        A3["Timing<br/>preempt_start / sleep_ms"]
+    end
+
+    subgraph Timer["Preemption Engine"]
+        T1["setitimer(ITIMER_REAL)<br/>SIGALRM Handler"]
+        T2["sigprocmask(SIG_BLOCK)<br/>Critical Section Guard"]
+    end
+
+    subgraph Core["Priority + Round-Robin Scheduler (src/uthread.c)"]
+        RQ["8-Level Priority Ready Queues<br/>ready_queues[7] (High) .. ready_queues[0] (Low)<br/>Intrusive O(1) FIFO per level"]
+        CPU["current_thread<br/>swapcontext() + Trampoline"]
+    end
+
+    subgraph Blocked["Blocking Wait Queues (Zero Busy-Wait)"]
+        direction LR
+        WQ1["Mutex Wait Queue<br/>+ Priority Inheritance Boost"]
+        WQ2["Semaphore & CondVar<br/>Wait Queues"]
+        WQ3["Monotonic Sleep Queue<br/>CLOCK_MONOTONIC"]
+    end
+
+    subgraph Mem["Per-Thread Memory Layout"]
+        M1["TCB (uthread_tcb_t)<br/>ucontext_t, priorities, next*"]
+        M2["mmap() 64 KB Stack<br/>+ PROT_NONE Guard Page"]
+    end
+
+    API --> Core
+    Timer --> Core
+    RQ -->|"Pop highest prio"| CPU
+    CPU -->|"yield / SIGALRM"| RQ
+    CPU -->|"lock / wait / sleep"| Blocked
+    Blocked -->|"unlock / post / signal / wake"| RQ
+    Core --- Mem
+
 ## Project Structure
 ```text
 uthread-scheduler/
