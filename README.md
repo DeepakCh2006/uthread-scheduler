@@ -54,6 +54,28 @@ flowchart TB
     CPU -->|"lock / wait / sleep"| Blocked
     Blocked -->|"unlock / post / signal / wake"| RQ
     Core --- Mem
+```
+
+### Thread Lifecycle State Machine
+```mermaid
+stateDiagram-v2
+    [*] --> READY: uthread_create
+    READY --> RUNNING: schedule / swapcontext
+    RUNNING --> READY: uthread_yield or SIGALRM
+    RUNNING --> BLOCKED: mutex_lock / sem_wait / cond_wait / sleep_ms / join
+    BLOCKED --> READY: unlock / post / signal / timer expire / target exit
+    RUNNING --> TERMINATED: uthread_exit or return via trampoline
+    TERMINATED --> [*]: uthread_join frees TCB and munmaps stack
+```
+
+## Verified Results (Ubuntu 24.04 ARM64)
+| Test / Benchmark | Result |
+| :--- | :--- |
+| Context-Switch Latency (100,000 switches) | **455.5 ns / switch** (45.55 ms total) |
+| 50-Thread Preemptive Mutex Stress Test | **50,000 / 50,000** ops (zero lost updates) |
+| Priority Inversion (PI OFF vs PI ON) | **MED → HIGH → LOW** fixed to **HIGH → MED → LOW** |
+| Guard-Page Stack Overflow Test | Caught deterministically with **SIGSEGV** |
+| Automated Test Suite (`make test`) | **5 / 5 PASS** |
 
 ## Project Structure
 ```text
@@ -69,3 +91,19 @@ uthread-scheduler/
 │   └── day6_bench_stress.c     # Latency benchmark, condvar & 50-thread stress test
 ├── tests/test_suite.c          # Automated unit, integration & guard-page tests
 └── Makefile
+```
+
+## Build & Run (Linux / Ubuntu ARM64)
+```bash
+make clean && make all
+make test
+```
+
+Run individual demos:
+```bash
+./build/day2_cooperative
+./build/day3_preemptive
+./build/day4_sync
+./build/day5_priority_pi
+./build/day6_bench_stress
+```
