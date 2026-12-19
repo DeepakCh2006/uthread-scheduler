@@ -77,6 +77,11 @@ stateDiagram-v2
 | Guard-Page Stack Overflow Test | Caught deterministically with **SIGSEGV** |
 | Automated Test Suite (`make test`) | **5 / 5 PASS** |
 
+## Limitations & Trade-offs
+* **M:1 Single-Core Concurrency:** Built on POSIX `ucontext_t` and `SIGALRM`, all user threads multiplex onto a single OS thread (single CPU core) and cannot achieve multi-core parallelism.
+* **Async-Signal Safety:** Timer-driven preemption via `SIGALRM` can interrupt non-reentrant `libc` calls (e.g., `malloc`, `printf`). Scheduler internals and synchronization paths are protected with `sigprocmask(SIG_BLOCK)`, while user-space demos avoid calling non-async-signal-safe functions inside preempted hot loops.
+* **Portability:** `ucontext.h` is deprecated in newer POSIX standards in favor of custom assembly context switches, though it remains ideal for demonstrating OS scheduling mechanics cleanly in C.
+
 ## Project Structure
 ```text
 uthread-scheduler/
